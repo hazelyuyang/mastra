@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agent composer</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Tokens (sampled from the screen recording) */
+:root {
+  --bg: #f8f8f8;
+  --surface: #fff;
+  --ring: #dbdbdb;
+  --text: #111;
+  --text-2: #424242;
+  --text-3: #5f5f5f;
+  --text-4: #7a7a7a;
+  --heading: #555;
+  --hover: #f0f0f0;
+  --row-hover: #edeeed;
+  --send-off: #8c8c8c;
+  --live: #c5221f;
+  --live-bg: #fdecea;
+  --focus: #1a73e8;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; min-height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+button { font: inherit; }
+
+/* Page */
+.page {
+  max-width: 816px;
+  margin: 0 auto;
+  padding-block: 0 160px;
+  padding-left: max(24px, env(safe-area-inset-left, 0px));
+  padding-right: max(24px, env(safe-area-inset-right, 0px));
+}
+
+/* Bottom-aligned hero: the composer grows upward and lifts the heading,
+   while the suggestions underneath stay put. */
+.hero {
+  min-height: calc(16vh + 176px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+}
+.avatar {
+  width: 40px; height: 40px;
+  border-radius: 50%;
+  display: grid; place-items: center;
+  background: #eaeaea;
+  box-shadow: inset 0 0 0 1px #d7d7d7;
+  color: #4a4a4a;
+  font-size: 15px;
+}
+.title {
+  margin: 16px 0 24px;
+  font-size: 24px;
+  line-height: 30px;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: var(--heading);
+  text-align: center;
+  text-wrap: balance;
+}
+.title b { font-weight: 600; color: var(--text); }
+
+.suggestions {
+  list-style: none;
+  margin: 24px 0 0;
+  padding: 0 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.suggestion {
+  display: flex; align-items: center;
+  width: 100%; min-height: 38px;
+  padding: 8px 12px;
+  border: 0; border-radius: 10px;
+  background: transparent;
+  color: var(--text-2);
+  font-size: 14px; line-height: 20px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .suggestion:hover { background: var(--row-hover); color: var(--text); }
+}
+.suggestion:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; background: var(--row-hover); color: var(--text); }
+
+/* Composer — collapsed (pill) */
+.composer {
+  position: relative;
+  width: 100%;
+  display: grid;
+  align-items: center;
+  /* Rows hug the bottom edge so the toolbar stays still while the height morphs. */
+  align-content: end;
+  overflow: clip;
+  column-gap: 2px;
+  border-radius: 27px;
+  padding: 10px 11px 10px 10px;
+  grid-template-columns: auto minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "plus input model mic send";
+  background: var(--surface);
+  box-shadow: 0 0 0 1px var(--ring), 0 8px 18px -10px rgba(0, 0, 0, 0.14), 0 1px 2px rgba(0, 0, 0, 0.04);
+  cursor: text;
+}
+.composer button { cursor: pointer; }
+.composer:not([data-expanded]) :is([data-act="context"], [data-act="run"], [data-act="settings"], [data-act="call"], .attachments) { display: none; }
+
+/* Composer — expanded (toolbar) */
+.composer[data-expanded] {
+  border-radius: 24px;
+  padding: 12px 11px 10px 10px;
+  grid-template-columns: auto auto auto minmax(0, 1fr) auto auto auto auto auto;
+  grid-template-areas:
+    "att   att att att att   att att att  att"
+    "input input input input input input input input input"
+    "plus  ctx run .   model set mic call send";
+}
+
+.composer [data-act="attach"]   { grid-area: plus; }
+.composer [data-act="context"]  { grid-area: ctx; }
+.composer [data-act="run"]      { grid-area: run; }
+.composer [data-act="model"]    { grid-area: model; }
+.composer [data-act="settings"] { grid-area: set; }
+.composer [data-act="dictate"]  { grid-area: mic; }
+.composer [data-act="call"]     { grid-area: call; }
+.composer [data-act="send"]     { grid-area: send; }
+
+.input {
+  grid-area: input;
+  display: block;
+  width: 100%; min-width: 0;
+  max-height: 200px;
+  margin: 0;
+  padding: 6px 4px;
+  border: 0; outline: 0;
+  resize: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.input::placeholder { color: var(--text-4); opacity: 1; }
+/* Text lines up with the + glyph (22px) and clears the 24px corner. */
+.composer[data-expanded] .input { padding: 6px 12px 4px; margin-bottom: 8px; }
+
+.status {
+  grid-area: input;
+  align-self: start;
+  display: flex; align-items: center; gap: 8px;
+  min-width: 0;
+  padding: 6px 4px;
+  font-size: 15px; line-height: 22px;
+  color: var(--text);
+  pointer-events: none;
+}
+.composer[data-expanded] .status { padding: 6px 12px 4px; }
+.status .muted { color: var(--text-4); font-variant-numeric: tabular-nums; }
+.status .dot {
+  width: 8px; height: 8px; border-radius: 50%;
+  background: #1e8e3e;
+  animation: live 1.6s ease-out infinite;
+}
+@keyframes live {
+  from { box-shadow: 0 0 0 0 rgba(30, 142, 62, 0.45); }
+  to   { box-shadow: 0 0 0 8px rgba(30, 142, 62, 0); }
+}
+.composer[data-calling] .input { visibility: hidden; }
+
+/* Icon buttons */
+.ib {
+  flex: none;
+  width: 34px; height: 34px;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 0; border-radius: 999px;
+  background: transparent;
+  color: var(--text-3);
+  transition: background-color 120ms ease, color 120ms ease, transform 160ms var(--ease-out);
+}
+.ib svg { width: 18px; height: 18px; }
+@media (hover: hover) and (pointer: fine) {
+  .ib:hover { background: var(--hover); color: var(--text); }
+}
+.ib:active { transform: scale(0.94); }
+.ib[aria-expanded="true"] { background: var(--hover); color: var(--text); }
+.ib[aria-pressed="true"],
+.ib[aria-pressed="true"]:hover { background: var(--live-bg); color: var(--live); }
+
+/* Model chip */
+.chip {
+  flex: none;
+  display: inline-flex; align-items: center; gap: 7px;
+  height: 34px; max-width: 230px;
+  padding: 0 9px 0 11px;
+  border: 0; border-radius: 999px;
+  background: transparent;
+  color: #3a3a3a;
+  font-size: 14px;
+  white-space: nowrap;
+  transition: background-color 120ms ease, transform 160ms var(--ease-out);
+}
+.chip .label { overflow: hidden; text-overflow: ellipsis; }
+.chip .gem { width: 15px; height: 15px; flex: none; }
+.chip .chev { width: 16px; height: 16px; flex: none; color: #6b6b6b; }
+@media (hover: hover) and (pointer: fine) { .chip:hover { background: var(--hover); } }
+.chip[aria-expanded="true"] { background: var(--hover); }
+.chip:active { transform: scale(0.97); }
+
+/* Send */
+.send {
+  flex: none;
+  width: 32px; height: 32px; margin: 1px;
+  display: grid; place-items: center;
+  padding: 0;
+  border: 0; border-radius: 50%;
+  background: var(--text);
+  color: #fff;
+  transition: background-color 150ms ease, transform 160ms var(--ease-out);
+}
+.send svg { width: 16px; height: 16px; }
+.send[aria-disabled="true"] { background: var(--send-off); cursor: not-allowed !important; }
+@media (hover: hover) and (pointer: fine) { .send:not([aria-disabled="true"]):hover { background: #333; } }
+.send:not([aria-disabled="true"]):active { transform: scale(0.92); }
+
+.ib:focus-visible, .chip:focus-visible, .send:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Attachments */
+.attachments {
+  grid-area: att;
+  display: flex; gap: 8px;
+  overflow-x: auto;
+  padding: 2px 2px 10px;
+  scrollbar-width: thin;
+}
+.att {
+  flex: none;
+  display: flex; align-items: center; gap: 10px;
+  height: 48px; max-width: 260px;
+  padding: 0 6px 0 8px;
+  border-radius: 12px;
+  background: #f6f6f6;
+  box-shadow: inset 0 0 0 1px #e6e6e6;
+  cursor: default;
+  transition: opacity 160ms ease-out, transform 160ms var(--ease-out);
+}
+@starting-style { .att { opacity: 0; transform: scale(0.96); } }
+.att .ficon {
+  flex: none;
+  width: 32px; height: 32px;
+  display: grid; place-items: center;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: inset 0 0 0 1px #e3e3e3;
+  color: var(--text-3);
+}
+.att .ficon svg { width: 16px; height: 16px; }
+.att .meta { min-width: 0; }
+.att .fname { font-size: 13px; line-height: 17px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.att .fsize { font-size: 12px; line-height: 16px; color: var(--text-4); }
+.att .rm { width: 26px; height: 26px; }
+.att .rm svg { width: 14px; height: 14px; }
+
+/* Tooltip */
+.tip {
+  position: fixed; left: 0; top: 0; z-index: 1000;
+  padding: 6px 9px;
+  border-radius: 8px;
+  background: #fff;
+  color: #1a1a1a;
+  font: 500 12.5px/1.2 var(--font);
+  white-space: nowrap;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.1);
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(2px) scale(0.97);
+  transition: opacity 125ms ease-out, transform 125ms var(--ease-out);
+}
+.tip[data-show] { opacity: 1; transform: none; }
+.tip[data-instant] { transition-duration: 0ms; }
+
+/* Popovers */
+.pop {
+  position: fixed; z-index: 900;
+  padding: 6px;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 12px 32px -6px rgba(0, 0, 0, 0.16), 0 2px 6px rgba(0, 0, 0, 0.05);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  opacity: 0;
+  transform: scale(0.97);
+  transition: opacity 150ms ease-out, transform 150ms var(--ease-out);
+}
+.pop[data-open] { opacity: 1; transform: none; }
+.pop[data-closing] { transition-duration: 100ms; }
+.pop-model { width: 320px; }
+.panel     { width: 304px; padding: 12px 14px 14px; }
+
+.opt {
+  display: flex; align-items: center; gap: 12px;
+  width: 100%; min-height: 36px;
+  padding: 0 10px;
+  border: 0; border-radius: 8px;
+  background: transparent;
+  color: var(--text);
+  font-size: 14px;
+  text-align: left;
+  cursor: pointer;
+}
+.opt:hover, .opt:focus-visible { background: #f1f1f1; outline: none; }
+.opt .gem { width: 15px; height: 15px; flex: none; }
+.opt .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.opt .check { margin-left: auto; width: 16px; height: 16px; flex: none; color: #333; visibility: hidden; }
+.opt[aria-selected="true"] .check { visibility: visible; }
+.badge {
+  flex: none;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: #e8effd;
+  box-shadow: inset 0 0 0 1px #c6d6f6;
+  color: #1f4fb4;
+  font-size: 11.5px; font-weight: 500; line-height: 16px;
+}
+
+.panel-h { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 2px; min-height: 28px; }
+.panel-title { font-size: 13px; font-weight: 600; color: var(--text); }
+.panel-desc { margin: 0 0 8px; font-size: 12.5px; line-height: 1.45; color: #6b6b6b; }
+.link-btn {
+  display: inline-flex; align-items: center; gap: 2px;
+  height: 26px; padding: 0 6px;
+  border: 0; border-radius: 6px;
+  background: none;
+  color: var(--text-3);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.link-btn svg { width: 14px; height: 14px; }
+.link-btn:hover { background: #f1f1f1; color: var(--text); }
+.link-btn:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+
+.field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 10px 0;
+}
+.field + .field { border-top: 1px solid #f0f0f0; }
+.field label, .field .lbl { font-size: 13px; color: var(--text); }
+.field .hint { grid-column: 1 / -1; font-size: 12px; color: var(--text-4); margin-top: -2px; }
+.field .val { font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.field input[type="range"] { grid-column: 1 / -1; width: 100%; margin: 2px 0 0; accent-color: #111; }
+.num, .kv input {
+  height: 30px;
+  border: 0; border-radius: 8px;
+  box-shadow: inset 0 0 0 1px #dcdcdc;
+  background: #fff;
+  color: var(--text);
+  font: inherit; font-size: 13px;
+}
+.num { width: 88px; padding: 0 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.num:focus, .kv input:focus { outline: 2px solid var(--focus); outline-offset: -1px; }
+.seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 9px; background: #f1f1f1; }
+.seg button {
+  height: 26px; padding: 0 10px;
+  border: 0; border-radius: 7px;
+  background: transparent;
+  color: var(--text-3);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+.seg button[aria-pressed="true"] { background: #fff; color: var(--text); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04); }
+.seg button:focus-visible { outline: 2px solid var(--focus); outline-offset: 0; }
+.stepper { display: inline-flex; align-items: center; height: 30px; border-radius: 8px; box-shadow: inset 0 0 0 1px #dcdcdc; }
+.stepper button { width: 30px; height: 30px; border: 0; background: none; color: #3a3a3a; cursor: pointer; display: grid; place-items: center; border-radius: 8px; }
+.stepper button svg { width: 14px; height: 14px; }
+.stepper button:hover { background: #f4f4f4; }
+.stepper button:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.stepper output { min-width: 26px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+.switch {
+  width: 34px; height: 20px;
+  padding: 2px;
+  border: 0; border-radius: 999px;
+  background: #d4d4d4;
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.switch::after {
+  content: ""; display: block;
+  width: 16px; height: 16px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 180ms var(--ease-out);
+}
+.switch[aria-checked="true"] { background: #111; }
+.switch[aria-checked="true"]::after { transform: translateX(14px); }
+.switch:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.kv { display: grid; grid-template-columns: 92px minmax(0, 1fr) 26px; gap: 6px; align-items: center; margin-bottom: 6px; }
+.kv input { min-width: 0; padding: 0 8px; }
+.kv input.k { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.kv .ib { width: 26px; height: 26px; }
+.kv .ib svg { width: 14px; height: 14px; }
+
+/* Toast */
+.toast {
+  position: fixed; top: calc(20px + env(safe-area-inset-top, 0px)); left: 50%; z-index: 1001;
+  max-width: min(560px, calc(100vw - 32px));
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: #111;
+  color: #fff;
+  font-size: 13px; line-height: 18px;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
+  transform: translateX(-50%);
+  transition: opacity 200ms ease-out, transform 200ms var(--ease-out);
+}
+@starting-style { .toast { opacity: 0; transform: translate(-50%, -8px); } }
+.toast[data-leaving] { opacity: 0; transform: translate(-50%, -6px); transition-duration: 150ms; }
+
+@media (pointer: coarse) {
+  .input, .num, .kv input { font-size: 16px; }
+}
+/* Phone width: the model chip drops its name (the icon, chevron and
+   accessible name stay) so the field keeps its room and the toolbar fits. */
+@media (max-width: 520px) {
+  .page {
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .chip { gap: 2px; padding: 0 6px 0 9px; }
+  .chip .label { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pop, .tip, .att { transform: none !important; filter: none !important; }
+  .toast { transform: translateX(-50%) !important; }
+  .status .dot { animation: none; }
+}
+</style>
+</head>
+<body>
+
+<!-- Gemini-style sparkle, drawn once and reused -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <clipPath id="gem-clip"><path d="M12 1.5C12 8 16 12 22.5 12C16 12 12 16 12 22.5C12 16 8 12 1.5 12C8 12 12 8 12 1.5Z"/></clipPath>
+    <filter id="gem-soft" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="0.9"/></filter>
+    <radialGradient id="gem-core"><stop offset="0" stop-color="#4285F4"/><stop offset=".5" stop-color="#4285F4" stop-opacity=".85"/><stop offset="1" stop-color="#4285F4" stop-opacity="0"/></radialGradient>
+    <symbol id="gem" viewBox="0 0 24 24">
+      <g clip-path="url(#gem-clip)">
+        <g filter="url(#gem-soft)">
+          <rect width="24" height="24" fill="#4285F4"/>
+          <path d="M12 12 0 0h24z" fill="#EA4335"/>
+          <path d="M12 12 0 0v24z" fill="#FBBC04"/>
+          <path d="M12 12 0 24h24z" fill="#34A853"/>
+          <circle cx="12" cy="12" r="3.5" fill="url(#gem-core)"/>
+        </g>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<div id="app"></div>
+
+<script>
+/* ==========================================================================
+   Motion — decided in the prototype (see DECISION.md)
+   ========================================================================== */
+const MOTION = {
+  duration: 260,                            // ms
+  easing: 'cubic-bezier(0.32, 0.72, 0, 1)', // drawer curve
+  stagger: 30,                              // ms between entering tools
+  blur: 4,                                  // px, entering/leaving tools
+};
+
+/* ==========================================================================
+   Data
+   ========================================================================== */
+const MODELS = [
+  { id: 'gemini-4-argon', name: 'Gemini 4 Argon' },
+  { id: 'gemini-3.8-flash', name: 'Gemini 3.8 Flash', isDefault: true },
+  { id: 'gemini-flash-latest', name: 'Gemini Flash Latest' },
+  { id: 'gemini-3.7-flash', name: 'Gemini 3.7 Flash' },
+  { id: 'gemini-3.5-flash-lite', name: 'Gemini 3.5 Flash Lite' },
+  { id: 'gemini-3.6-flash', name: 'Gemini 3.6 Flash' },
+  { id: 'gemini-flash-lite-latest', name: 'Gemini Flash Lite Latest' },
+  { id: 'gemini-3.8-pro-exp', name: 'Gemini 3.8 Pro Experimental Thinking (2026-11-04)' },
+  { id: 'gemini-3.5-pro', name: 'Gemini 3.5 Pro' },
+];
+const SUGGESTIONS = [
+  "What's the weather in Austin this weekend?",
+  "What's the SPCX stock price right now?",
+  'Build a Japanese sakura festival landing page.',
+];
+const DEFAULTS = { temperature: 0.7, topP: 1, maxTokens: 8192 };
+
+const S = {
+  model: 'gemini-3.8-flash',
+  ...DEFAULTS,
+  maxSteps: 5,
+  toolChoice: 'auto',
+  approval: false,
+  ctx: [['userId', 'usr_01JDX8Q4M7ZK3P9W2F6RTB5NHA'], ['locale', 'en-US'], ['plan', 'enterprise']],
+};
+const modelName = () => MODELS.find((m) => m.id === S.model).name;
+
+/* ==========================================================================
+   Icons + helpers
+   ========================================================================== */
+const ICON = {
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  key: '<path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z"/><circle cx="16.5" cy="7.5" r=".5" fill="currentColor"/>',
+  flow: '<path d="M5 3v10a4 4 0 0 0 4 4h6"/><path d="M5 8h10"/><circle cx="17.5" cy="8" r="2.5"/><circle cx="17.5" cy="17" r="2.5"/>',
+  sliders: '<path d="M8 3v5M8 13v8M16 3v8M16 16v5"/><circle cx="8" cy="10.5" r="2.5"/><circle cx="16" cy="13.5" r="2.5"/>',
+  mic: '<path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><path d="M12 19v3"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  up: '<path d="M12 19V5M5 12l7-7 7 7"/>',
+  chev: '<path d="m6 9 6 6 6-6"/>',
+  check: '<path d="M20 6 9 17l-5-5"/>',
+  x: '<path d="M18 6 6 18M6 6l12 12"/>',
+  minus: '<path d="M5 12h14"/>',
+  file: '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>',
+};
+const svg = (name, attrs = '') =>
+  `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${attrs}>${ICON[name]}</svg>`;
+const gem = '<svg class="gem" viewBox="0 0 24 24" aria-hidden="true"><use href="#gem"/></svg>';
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ==========================================================================
+   Markup
+   ========================================================================== */
+function pageHTML() {
+  return `
+  <main class="page">
+    <section class="hero">
+      <div class="avatar" aria-hidden="true">A</div>
+      <h1 class="title">What can <b>Agent</b> do for you today?</h1>
+      <div class="composer" data-composer>
+        <div class="attachments" data-attachments hidden></div>
+        <textarea class="input" data-input rows="1" placeholder="Enter your message" aria-label="Message to Agent"></textarea>
+        <div class="status" data-status hidden><span class="dot" aria-hidden="true"></span><span>Voice chat</span><span class="muted" data-time>0:00</span></div>
+        <button type="button" class="ib" data-act="attach" data-tip="Add attachment" aria-label="Add attachment">${svg('plus')}</button>
+        <button type="button" class="ib" data-act="context" data-tip="Request context" aria-label="Request context" aria-haspopup="dialog" aria-expanded="false">${svg('key')}</button>
+        <button type="button" class="ib" data-act="run" data-tip="Run options" aria-label="Run options" aria-haspopup="dialog" aria-expanded="false">${svg('flow')}</button>
+        <button type="button" class="chip" data-act="model" aria-haspopup="listbox" aria-expanded="false" aria-label="Model: ${esc(modelName())}">${gem}<span class="label" data-model-label>${esc(modelName())}</span>${svg('chev', 'class="chev"')}</button>
+        <button type="button" class="ib" data-act="settings" data-tip="Model settings" aria-label="Model settings" aria-haspopup="dialog" aria-expanded="false">${svg('sliders')}</button>
+        <button type="button" class="ib" data-act="dictate" data-tip="Start dictation" aria-label="Start dictation" aria-pressed="false">${svg('mic')}</button>
+        <button type="button" class="ib" data-act="call" data-tip="Start voice chat" aria-label="Start voice chat" aria-pressed="false">${svg('phone')}</button>
+        <button type="button" class="send" data-act="send" data-tip="Send" aria-label="Send message" aria-disabled="true">${svg('up', 'stroke-width="2.25"')}</button>
+        <input type="file" multiple hidden data-file>
+      </div>
+    </section>
+    <ul class="suggestions" aria-label="Suggestions">
+      ${SUGGESTIONS.map((s) => `<li><button type="button" class="suggestion" data-suggest>${esc(s)}</button></li>`).join('')}
+    </ul>
+  </main>`;
+}
+
+/* ==========================================================================
+   Tooltip — 450ms delay, then instant while moving across the toolbar
+   ========================================================================== */
+const tip = {
+  el: null, timer: 0, target: null, lastHide: 0,
+  init() {
+    this.el = Object.assign(document.createElement('div'), { className: 'tip' });
+    this.el.setAttribute('role', 'tooltip');
+    document.body.append(this.el);
+    document.addEventListener('pointerover', (e) => {
+      const t = e.target.closest?.('[data-tip]');
+      if (!t || t === this.target || e.pointerType === 'touch') return;
+      clearTimeout(this.timer);
+      const warm = this.el.hasAttribute('data-show') || performance.now() - this.lastHide < 400;
+      if (warm) this.show(t, true);
+      else this.timer = setTimeout(() => this.show(t, false), 450);
+    });
+    document.addEventListener('pointerout', (e) => {
+      const t = e.target.closest?.('[data-tip]');
+      if (t && !t.contains(e.relatedTarget)) this.hide();
+    });
+    document.addEventListener('focusin', (e) => {
+      const t = e.target.closest?.('[data-tip]');
+      if (t && t.matches(':focus-visible')) this.show(t, true);
+    });
+    document.addEventListener('focusout', () => this.hide());
+    document.addEventListener('pointerdown', () => this.hide(), true);
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') this.hide(); });
+  },
+  show(t, instant) {
+    if (!t.isConnected || pop.anchor === t) return;
+    this.target = t;
+    const el = this.el;
+    el.textContent = t.dataset.tip;
+    el.toggleAttribute('data-instant', instant);
+    const r = t.getBoundingClientRect();
+    const w = el.offsetWidth, h = el.offsetHeight;
+    let top = r.top - h - 8;
+    if (top < 8) top = r.bottom + 8;
+    el.style.left = clamp(r.left + r.width / 2 - w / 2, 8, innerWidth - w - 8) + 'px';
+    el.style.top = top + 'px';
+    el.setAttribute('data-show', '');
+  },
+  hide() {
+    clearTimeout(this.timer);
+    if (this.el.hasAttribute('data-show')) this.lastHide = performance.now();
+    this.el.removeAttribute('data-show');
+    this.target = null;
+  },
+  refresh(t) { if (this.target === t) this.el.textContent = t.dataset.tip; },
+};
+
+/* ==========================================================================
+   Popover — one at a time, anchored, origin-aware, flips when cramped
+   ========================================================================== */
+const pop = {
+  el: null, anchor: null, owner: null,
+  contains(n) { return !!(this.el && n && this.el.contains(n)); },
+  isOpenFor(root) { return !!(this.el && this.owner === root); },
+  open(anchor, owner, build) {
+    if (this.el && this.anchor === anchor) { this.close(true); return; }
+    this.close(false, true);
+    tip.hide();
+    const el = document.createElement('div');
+    el.className = 'pop';
+    build(el);
+    document.body.append(el);
+    Object.assign(this, { el, anchor, owner });
+    anchor.setAttribute('aria-expanded', 'true');
+    this.place();
+    requestAnimationFrame(() => el.setAttribute('data-open', ''));
+    const first = el.querySelector('[aria-selected="true"]') || el.querySelector('[data-autofocus]') || el.querySelector('button, input');
+    first?.focus({ preventScroll: true });
+    first?.scrollIntoView?.({ block: 'nearest' });
+    el.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !el.contains(e.relatedTarget) && this.el === el && e.relatedTarget !== anchor) this.close(false);
+    });
+    owner?.__sync?.();
+  },
+  place() {
+    const { el, anchor } = this;
+    const r = anchor.getBoundingClientRect();
+    const gap = 8, m = 12;
+    el.style.maxHeight = '';
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const above = r.top - gap - m, below = innerHeight - r.bottom - gap - m;
+    const up = above >= Math.min(h, 260) || above >= below;
+    el.style.maxHeight = Math.max(140, up ? above : below) + 'px';
+    const alignEnd = r.left + r.width / 2 > innerWidth / 2;
+    const left = clamp(alignEnd ? r.right - w : r.left, m, innerWidth - w - m);
+    el.style.left = left + 'px';
+    if (up) { el.style.top = ''; el.style.bottom = innerHeight - r.top + gap + 'px'; }
+    else { el.style.bottom = ''; el.style.top = r.bottom + gap + 'px'; }
+    el.style.transformOrigin = `${clamp(r.left + r.width / 2 - left, 0, w)}px ${up ? '100%' : '0%'}`;
+  },
+  close(returnFocus = true, instant = false) {
+    const { el, anchor, owner } = this;
+    if (!el) return;
+    this.el = this.anchor = this.owner = null;
+    anchor.setAttribute('aria-expanded', 'false');
+    if (instant) el.remove();
+    else {
+      el.removeAttribute('data-open');
+      el.setAttribute('data-closing', '');
+      setTimeout(() => el.remove(), 110);
+    }
+    if (returnFocus && anchor.isConnected) anchor.focus({ preventScroll: true });
+    setTimeout(() => owner?.__sync?.(), 0);
+  },
+};
+document.addEventListener('pointerdown', (e) => {
+  if (pop.el && !pop.el.contains(e.target) && !pop.anchor.contains(e.target)) pop.close(false);
+}, true);
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && pop.el) { e.preventDefault(); e.stopPropagation(); pop.close(true); }
+}, true);
+addEventListener('resize', () => pop.close(false, true));
+
+function listNav(el, selector) {
+  el.addEventListener('keydown', (e) => {
+    const items = [...el.querySelectorAll(selector)];
+    const i = items.indexOf(document.activeElement);
+    let next = -1;
+    if (e.key === 'ArrowDown') next = i < 0 ? 0 : (i + 1) % items.length;
+    else if (e.key === 'ArrowUp') next = i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    else return;
+    e.preventDefault();
+    items[next]?.focus();
+  });
+}
+
+/* ==========================================================================
+   Popover contents
+   ========================================================================== */
+function updateModelLabels() {
+  document.querySelectorAll('[data-model-label]').forEach((n) => { n.textContent = modelName(); });
+  document.querySelectorAll('[data-act="model"]').forEach((n) => n.setAttribute('aria-label', `Model: ${modelName()}`));
+}
+
+function buildModel(el) {
+  el.classList.add('pop-model');
+  el.innerHTML = `
+    <div role="listbox" aria-label="Model">
+      ${MODELS.map((m) => `
+        <button type="button" role="option" class="opt" data-id="${m.id}" aria-selected="${m.id === S.model}">
+          ${gem}<span class="name">${esc(m.name)}</span>${m.isDefault ? '<span class="badge">Default</span>' : ''}${svg('check', 'class="check"')}
+        </button>`).join('')}
+    </div>`;
+  listNav(el, '.opt');
+  el.addEventListener('click', (e) => {
+    const o = e.target.closest('[data-id]');
+    if (!o) return;
+    S.model = o.dataset.id;
+    updateModelLabels();
+    pop.close(true);
+  });
+}
+
+function buildSettings(el) {
+  el.classList.add('panel');
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Model settings');
+  const render = () => {
+    el.innerHTML = `
+      <div class="panel-h"><span class="panel-title">Model settings</span><button type="button" class="link-btn" data-reset>Reset</button></div>
+      <div class="field">
+        <label for="f-temp">Temperature</label><output class="val" for="f-temp">${S.temperature.toFixed(1)}</output>
+        <input id="f-temp" type="range" min="0" max="2" step="0.1" value="${S.temperature}" data-k="temperature" data-autofocus>
+      </div>
+      <div class="field">
+        <label for="f-topp">Top P</label><output class="val" for="f-topp">${S.topP.toFixed(2)}</output>
+        <input id="f-topp" type="range" min="0" max="1" step="0.05" value="${S.topP}" data-k="topP">
+      </div>
+      <div class="field">
+        <label for="f-max">Max output tokens</label>
+        <input id="f-max" class="num" type="number" inputmode="numeric" min="1" max="65536" step="1" value="${S.maxTokens}" data-k="maxTokens">
+      </div>`;
+  };
+  render();
+  el.addEventListener('input', (e) => {
+    const k = e.target.dataset.k;
+    if (!k) return;
+    const v = parseFloat(e.target.value);
+    if (Number.isNaN(v)) return;
+    S[k] = v;
+    const out = el.querySelector(`output[for="${e.target.id}"]`);
+    if (out) out.textContent = k === 'topP' ? v.toFixed(2) : v.toFixed(1);
+  });
+  el.addEventListener('click', (e) => {
+    if (!e.target.closest('[data-reset]')) return;
+    Object.assign(S, DEFAULTS);
+    render();
+    el.querySelector('[data-reset]').focus();
+  });
+}
+
+function buildRun(el) {
+  el.classList.add('panel');
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Run options');
+  const choices = [['auto', 'Auto'], ['required', 'Required'], ['none', 'None']];
+  el.innerHTML = `
+    <div class="panel-h"><span class="panel-title">Run options</span></div>
+    <div class="field">
+      <span class="lbl" id="l-steps">Max steps</span>
+      <div class="stepper" role="group" aria-labelledby="l-steps">
+        <button type="button" data-step="-1" aria-label="Fewer steps" data-autofocus>${svg('minus')}</button>
+        <output aria-live="polite">${S.maxSteps}</output>
+        <button type="button" data-step="1" aria-label="More steps">${svg('plus')}</button>
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl" id="l-tool">Tool choice</span>
+      <div class="seg" role="group" aria-labelledby="l-tool">
+        ${choices.map(([v, l]) => `<button type="button" data-choice="${v}" aria-pressed="${S.toolChoice === v}">${l}</button>`).join('')}
+      </div>
+    </div>
+    <div class="field">
+      <span class="lbl" id="l-appr">Require tool approval</span>
+      <button type="button" class="switch" role="switch" aria-checked="${S.approval}" aria-labelledby="l-appr" data-approval></button>
+      <span class="hint">Pause before each tool call until you approve it.</span>
+    </div>`;
+  el.addEventListener('click', (e) => {
+    const step = e.target.closest('[data-step]');
+    const choice = e.target.closest('[data-choice]');
+    if (step) { S.maxSteps = clamp(S.maxSteps + Number(step.dataset.step), 1, 50); el.querySelector('.stepper output').textContent = S.maxSteps; }
+    else if (choice) { S.toolChoice = choice.dataset.choice; el.querySelectorAll('[data-choice]').forEach((b) => b.setAttribute('aria-pressed', String(b === choice))); }
+    else if (e.target.closest('[data-approval]')) { S.approval = !S.approval; e.target.closest('[data-approval]').setAttribute('aria-checked', String(S.approval)); }
+  });
+}
+
+function buildContext(el) {
+  el.classList.add('panel');
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Request context');
+  const render = (focusLast) => {
+    el.innerHTML = `
+      <div class="panel-h"><span class="panel-title">Request context</span></div>
+      <p class="panel-desc">Sent with every run as <code>requestContext</code>.</p>
+      ${S.ctx.map(([k, v], i) => `
+        <div class="kv">
+          <input class="k" value="${esc(k)}" data-i="${i}" data-part="0" aria-label="Key ${i + 1}" placeholder="key" spellcheck="false" ${i === 0 ? 'data-autofocus' : ''}>
+          <input value="${esc(v)}" data-i="${i}" data-part="1" aria-label="Value ${i + 1}" placeholder="value" spellcheck="false">
+          <button type="button" class="ib" data-rm="${i}" aria-label="Remove ${esc(k || 'entry')}">${svg('x')}</button>
+        </div>`).join('')}
+      <button type="button" class="link-btn" data-add>${svg('plus')} Add entry</button>`;
+    if (focusLast) el.querySelector('.kv:last-of-type input.k')?.focus();
+  };
+  render();
+  el.addEventListener('input', (e) => {
+    const { i, part } = e.target.dataset;
+    if (i != null) S.ctx[i][part] = e.target.value;
+  });
+  el.addEventListener('click', (e) => {
+    const rm = e.target.closest('[data-rm]');
+    if (rm) { S.ctx.splice(Number(rm.dataset.rm), 1); render(); el.querySelector('[data-add]').focus(); pop.place(); }
+    else if (e.target.closest('[data-add]')) { S.ctx.push(['', '']); render(true); pop.place(); }
+  });
+}
+
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach((t) => t.remove());
+  const t = Object.assign(document.createElement('div'), { className: 'toast', textContent: msg });
+  t.setAttribute('role', 'status');
+  document.body.append(t);
+  setTimeout(() => { t.setAttribute('data-leaving', ''); setTimeout(() => t.remove(), 160); }, 2600);
+}
+
+/* ==========================================================================
+   Demo stand-ins — replace with the real send / dictation / voice handlers
+   ========================================================================== */
+const DEMO_TRANSCRIPT = "Summarize yesterday's failed workflow runs, group them by error type, and draft a short note for the on-call channel";
+const demo = {
+  send({ text, files }) {
+    const n = files.length;
+    toast(`Sent to ${modelName()}${n ? ` · ${n} file${n > 1 ? 's' : ''}` : ''}${text ? ` — “${text}”` : ''}`);
+  },
+  // Streams words into the field as if transcribed. Returns a stop function.
+  dictate(onWord, onDone) {
+    const words = DEMO_TRANSCRIPT.split(' ');
+    let i = 0;
+    const id = setInterval(() => (i < words.length ? onWord(words[i++], i === 1) : onDone()), 130);
+    return () => clearInterval(id);
+  },
+  callEnded(duration) { toast(`Voice chat ended · ${duration}`); },
+};
+
+/* ==========================================================================
+   Composer behavior
+   ========================================================================== */
+function wire(root, hooks = {}) {
+  const $ = (s) => root.querySelector(s);
+  const ta = $('[data-input]');
+  const fileIn = $('[data-file]');
+  const attEl = $('[data-attachments]');
+  const statusEl = $('[data-status]');
+  const st = { files: [], dictating: false, calling: false, callStart: 0, pointerInside: false };
+  let stopTranscript = null, callTimer = 0;
+
+  const hasText = () => ta.value.trim().length > 0;
+  const hasContent = () => hasText() || st.files.length > 0;
+  const focusWithin = () => root.contains(document.activeElement) || (pop.isOpenFor(root) && pop.contains(document.activeElement));
+  // "In use" = anything that should keep the toolbar open.
+  const engaged = () => focusWithin() || st.pointerInside || hasContent() || pop.isOpenFor(root) || st.dictating || st.calling;
+
+  function autosize() {
+    ta.style.height = 'auto';
+    ta.style.height = Math.min(ta.scrollHeight, 200) + 'px';
+  }
+
+  function setToggle(act, on, onLabel, offLabel) {
+    const b = root.querySelector(`[data-act="${act}"]`);
+    b.setAttribute('aria-pressed', String(on));
+    b.dataset.tip = on ? onLabel : offLabel;
+    b.setAttribute('aria-label', b.dataset.tip);
+    tip.refresh(b);
+  }
+
+  function sync() {
+    $('[data-act="send"]').setAttribute('aria-disabled', String(!(hasContent() && !st.calling)));
+    root.toggleAttribute('data-calling', st.calling);
+    statusEl.hidden = !st.calling;
+    autosize();
+    hooks.onSync?.(api);
+  }
+  root.__sync = sync;
+
+  /* Attachments */
+  const fmtSize = (b) => (b < 1024 ? `${b} B` : b < 1048576 ? `${Math.round(b / 1024)} KB` : `${(b / 1048576).toFixed(1)} MB`);
+  function renderFiles() {
+    attEl.hidden = st.files.length === 0;
+    attEl.innerHTML = st.files.map((f, i) => {
+      const ext = (f.name.split('.').pop() || 'file').toUpperCase().slice(0, 5);
+      return `<div class="att" title="${esc(f.name)}">
+        <span class="ficon">${svg('file')}</span>
+        <span class="meta"><div class="fname">${esc(f.name)}</div><div class="fsize">${ext} · ${fmtSize(f.size)}</div></span>
+        <button type="button" class="ib rm" data-rm-file="${i}" aria-label="Remove ${esc(f.name)}">${svg('x')}</button>
+      </div>`;
+    }).join('');
+  }
+  fileIn.addEventListener('change', () => {
+    st.files.push(...[...fileIn.files].map((f) => ({ name: f.name, size: f.size, file: f })));
+    fileIn.value = '';
+    renderFiles();
+    sync();
+    ta.focus();
+  });
+
+  /* Dictation */
+  function startDictation() {
+    if (st.calling) stopCall();
+    st.dictating = true;
+    ta.placeholder = 'Listening…';
+    ta.focus();
+    if (ta.value && !/\s$/.test(ta.value)) ta.value += ' ';
+    stopTranscript = demo.dictate((word, first) => {
+      ta.value += (first ? '' : ' ') + word;
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+      ta.scrollTop = ta.scrollHeight;
+      sync();
+    }, stopDictation);
+    setToggle('dictate', true, 'Stop dictation', 'Start dictation');
+    sync();
+  }
+  function stopDictation() {
+    if (!st.dictating) return;
+    stopTranscript?.();
+    st.dictating = false;
+    ta.placeholder = 'Enter your message';
+    setToggle('dictate', false, 'Stop dictation', 'Start dictation');
+    sync();
+  }
+
+  /* Voice chat */
+  const fmtTime = (ms) => { const s = Math.floor(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  function startCall() {
+    stopDictation();
+    st.calling = true;
+    st.callStart = Date.now();
+    const tick = () => { statusEl.querySelector('[data-time]').textContent = fmtTime(Date.now() - st.callStart); };
+    tick();
+    callTimer = setInterval(tick, 1000);
+    setToggle('call', true, 'End voice chat', 'Start voice chat');
+    sync();
+  }
+  function stopCall() {
+    if (!st.calling) return;
+    clearInterval(callTimer);
+    st.calling = false;
+    demo.callEnded(fmtTime(Date.now() - st.callStart));
+    setToggle('call', false, 'End voice chat', 'Start voice chat');
+    sync();
+  }
+
+  /* Send */
+  function send() {
+    if (!hasContent() || st.calling) return;
+    stopDictation();
+    demo.send({ text: ta.value.trim().replace(/\s+/g, ' '), files: st.files });
+    ta.value = '';
+    st.files = [];
+    renderFiles();
+    sync();
+  }
+
+  /* Events */
+  ta.addEventListener('input', sync);
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    else if (e.key === 'Escape' && !pop.el) { stopDictation(); ta.blur(); }
+  });
+  root.addEventListener('focusin', sync);
+  root.addEventListener('focusout', () => setTimeout(sync, 0));
+  root.addEventListener('pointerdown', (e) => {
+    // Hold the toolbar open until the click lands (Safari doesn't focus buttons on click).
+    st.pointerInside = true;
+    document.addEventListener('pointerup', () => setTimeout(() => { st.pointerInside = false; sync(); }, 0), { once: true });
+    // Clicking the composer's empty surface focuses the field.
+    if (e.target === root || e.target === attEl) { e.preventDefault(); ta.focus(); }
+  });
+  root.addEventListener('click', (e) => {
+    const rmFile = e.target.closest('[data-rm-file]');
+    if (rmFile) { st.files.splice(Number(rmFile.dataset.rmFile), 1); renderFiles(); sync(); ta.focus(); return; }
+    const b = e.target.closest('[data-act]');
+    if (!b) return;
+    switch (b.dataset.act) {
+      case 'attach': fileIn.click(); break;
+      case 'send': send(); break;
+      case 'dictate': st.dictating ? stopDictation() : startDictation(); break;
+      case 'call': st.calling ? stopCall() : startCall(); break;
+      case 'model': pop.open(b, root, buildModel); break;
+      case 'settings': pop.open(b, root, buildSettings); break;
+      case 'run': pop.open(b, root, buildRun); break;
+      case 'context': pop.open(b, root, buildContext); break;
+    }
+  });
+
+  // Re-measure the field whenever its width changes (first paint, resize, font swap).
+  let lastWidth = 0;
+  new ResizeObserver(() => {
+    if (ta.clientWidth === lastWidth) return;
+    lastWidth = ta.clientWidth;
+    autosize();
+  }).observe(root);
+  document.fonts?.ready.then(autosize);
+
+  const api = { root, ta, st, hasText, hasContent, engaged, sync, autosize };
+  sync();
+  return api;
+}
+
+function wireSuggestions(scope, api) {
+  scope.querySelectorAll('[data-suggest]').forEach((b) => {
+    // Keep focus in the field (no collapse flicker) when clicking with a pointer.
+    b.addEventListener('mousedown', (e) => e.preventDefault());
+    b.addEventListener('click', () => {
+      api.ta.value = b.textContent;
+      api.ta.focus();
+      api.ta.setSelectionRange(api.ta.value.length, api.ta.value.length);
+      api.sync();
+    });
+  });
+}
+
+/* ==========================================================================
+   Morph — FLIP the shared controls between the pill and toolbar layouts
+   ========================================================================== */
+function ghost(el, r) {
+  const g = el.cloneNode(true);
+  g.removeAttribute('data-tip');
+  g.setAttribute('aria-hidden', 'true');
+  Object.assign(g.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, pointerEvents: 'none', zIndex: 5 });
+  document.body.append(g);
+  g.animate(
+    [{ opacity: 1, transform: 'none', filter: 'blur(0px)' }, { opacity: 0, transform: 'scale(0.8)', filter: `blur(${MOTION.blur}px)` }],
+    { duration: MOTION.duration * 0.45, easing: 'ease-out', fill: 'forwards' },
+  ).finished.finally(() => g.remove());
+}
+
+function createMorph(root, onLayout) {
+  const shared = ['[data-act="attach"]', '[data-input]', '[data-act="model"]', '[data-act="dictate"]', '[data-act="send"]'].map((s) => root.querySelector(s));
+  const extra = ['[data-act="context"]', '[data-act="run"]', '[data-act="settings"]', '[data-act="call"]'].map((s) => root.querySelector(s));
+  let running = [];
+
+  return function setExpanded(next) {
+    if (root.hasAttribute('data-expanded') === next) return;
+    const { duration: D, easing: E, stagger: ST, blur: B } = MOTION;
+
+    // Track where each control's content sits (box + padding), so the field's text
+    // glides continuously even though its padding differs between layouts.
+    const contentPos = (el) => {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      return { left: r.left + parseFloat(cs.paddingLeft), top: r.top + parseFloat(cs.paddingTop) };
+    };
+
+    // First: the current on-screen state, so an interrupted morph reverses from where it is.
+    const first = shared.map(contentPos);
+    const h0 = root.getBoundingClientRect().height;
+    const r0 = getComputedStyle(root).borderTopLeftRadius;
+    const leaving = next ? [] : extra.map((el) => ({ el, r: el.getBoundingClientRect() }));
+    running.forEach((a) => a.cancel());
+    running = [];
+
+    // Last: switch layout and measure.
+    root.toggleAttribute('data-expanded', next);
+    onLayout?.();
+    const last = shared.map(contentPos);
+    const h1 = root.getBoundingClientRect().height;
+    const r1 = getComputedStyle(root).borderTopLeftRadius;
+
+    if (reducedMotion()) {
+      if (next) extra.forEach((el) => running.push(el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: 'ease-out' })));
+      return;
+    }
+
+    // Invert, then play.
+    running.push(root.animate([{ height: `${h0}px`, borderRadius: r0 }, { height: `${h1}px`, borderRadius: r1 }], { duration: D, easing: E }));
+    shared.forEach((el, i) => {
+      const dx = first[i].left - last[i].left, dy = first[i].top - last[i].top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) return;
+      running.push(el.animate([{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'translate(0, 0)' }], { duration: D, easing: E }));
+    });
+    if (next) {
+      extra.forEach((el, i) => running.push(el.animate(
+        [{ opacity: 0, transform: 'scale(0.8)', filter: `blur(${B}px)` }, { opacity: 1, transform: 'none', filter: 'blur(0px)' }],
+        { duration: D * 0.9, delay: D * 0.12 + i * ST, easing: E, fill: 'backwards' },
+      )));
+    } else {
+      leaving.forEach(({ el, r }) => ghost(el, r));
+    }
+  };
+}
+
+/* ==========================================================================
+   Mount
+   ========================================================================== */
+tip.init();
+const app = document.getElementById('app');
+app.innerHTML = pageHTML();
+const root = app.querySelector('[data-composer]');
+let api = null;
+const setExpanded = createMorph(root, () => api?.autosize());
+api = wire(root, { onSync: (a) => setExpanded(a.engaged()) });
+wireSuggestions(app, api);
+</script>
+</body>
+</html>
